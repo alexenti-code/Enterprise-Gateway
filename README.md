@@ -112,31 +112,33 @@ tail -n 20 ~/Enterprise-Gateway/gateway.log
 ```text
 Роль: ты — администратор моего шлюза Enterprise Gateway на этом Mac.
 
-Файл списка моделей моего шлюза: ~/Enterprise-Gateway/models.json
-Шлюз работает на 127.0.0.1:8444 и читает models.json при каждом запросе списка, поэтому перезапуск шлюза и приложения после правки не нужен.
+Файл списка моделей шлюза: ~/Enterprise-Gateway/models.json
+Важно про окно контекста и каталог в Antigravity: сама Antigravity не берёт размер окна из ответа шлюза — по умолчанию она ставит каждой модели окно 200000 токенов (рабочее ~134K). Поэтому список и размер окна задаются секцией models.list в файле ~/.gemini/config/config.json, и Antigravity читает их только при старте. Синхронизацию делает скрипт ~/Enterprise-Gateway/apply-context-config.py (он сам переносит ВСЕ модели из models.json в models.list с их настоящим contextWindow в maxTokens, делает бэкап и не трогает остальные настройки).
 
 Задача:
-1. Сначала узнай точные id моделей, доступные по моему ключу RouterAI. Запроси https://routerai.ru/api/v1/models с заголовком Authorization: Bearer из Связки ключей по тегу "enterprise-gateway/routerai-key". Значение ключа НИГДЕ не печатай и не выводи в терминал (используй подстановку $(/usr/bin/security find-generic-password -s "enterprise-gateway/routerai-key" -w) только внутри заголовка curl).
-2. Расскажи мне простым языком, какие модели доступны, и добавь в ~/Enterprise-Gateway/models.json те, которые я прошу (если я не назвал — предложи 5–8 полезных разных моделей на выбор). Сохраняй формат JSON: {"models": [{"id": "...", "name": "Подпись для меню", "contextWindow": число_или_1000000}]}, id бери только реальные из ответа RouterAI (не выдумывай).
-3. Проверь валидность файла командой python3 -m json.tool ~/Enterprise-Gateway/models.json.
-4. Скажи мне простыми словами, какие модели теперь появятся в списке моделей под полем ввода, и помоги выбрать одну из них.
-5. Когда я отправлю сообщение, проверь по ~/Enterprise-Gateway/gateway.log, что запрос к выбранной модели вернул статус 200.
+1. Сначала узнай точные id моделей, доступные по моему ключу RouterAI, и их реальные context_length из каталога https://routerai.ru/api/v1/models (этот каталог открыт без ключа; если нужен ключ — значение ключа НИГДЕ не печатай). Id моделей бери только реальные, не выдумывай.
+2. Обнови ~/Enterprise-Gateway/models.json: сохрани в нём ВСЕ модели, которые уже были (чтобы ни одна не пропала из пикера), и добавь те, которые я прошу. Формат JSON: {"models": [{"id": "...", "name": "Подпись для меню", "contextWindow": число_context_length}]}.
+3. Проверь файл через python3 -m json.tool ~/Enterprise-Gateway/models.json и выполни:
+     /usr/bin/python3 ~/Enterprise-Gateway/apply-context-config.py
+4. Скажи мне простыми словами, какие модели будут в списке, и попроси моего согласия перезапустить Antigravity (предупреди, что идущая генерация прервётся, история чатов сохранится). После моего согласия перезапусти Antigravity безопасно через osascript -e 'tell application "Antigravity" to quit' и open -a Antigravity (не запускай бинарник напрямую в терминале — будет ошибка EPIPE).
+5. После перезапуска помоги мне выбрать модель в списке под полем ввода. Когда я отправлю сообщение — проверь по ~/Enterprise-Gateway/gateway.log строку 200 с этой моделью.
 ```
 
 ### Способ 2. Попросить любого другого своего ИИ-агента на Mac
 
 ```text
-Поменяй список моделей моего шлюза Enterprise Gateway по файлу ~/Enterprise-Gateway/models.json.
-Полный список доступных мне моделей возьми из https://routerai.ru/api/v1/models с ключом из Связки ключей
-по тегу enterprise-gateway/routerai-key (ключ не печатай). В models.json добавь [укажи модели обычными словами],
-сохрани валидный JSON формата {"models": [{"id", "name", "contextWindow"}]} и проверь его через python3 -m json.tool.
-Перезапускать шлюз не надо — он читает файл сам. Когда я проверю модель в Antigravity, сверь статус 200 в ~/Enterprise-Gateway/gateway.log.
+Добавь модели в мой шлюз Enterprise Gateway (каталог моделей — файл ~/Enterprise-Gateway/models.json).
+Доступные мне модели и их настоящие окна context_length возьми из открытого каталога https://routerai.ru/api/v1/models (ключ не нужен и не печатай).
+Сохрани в ~/Enterprise-Gateway/models.json ВСЕ уже имеющиеся модели и добавь [укажи модели словами],
+с форматом {"models": [{"id", "name", "contextWindow"}]} (contextWindow = реальный context_length модели).
+Проверь JSON и выполни /usr/bin/python3 ~/Enterprise-Gateway/apply-context-config.py — это синхронизирует окно и список в конфиг Antigravity.
+Спроси моего согласия на перезапуск Antigravity и после моего согласия перезапусти её штатно (через Quit и open -a Antigravity — не бинарником в терминале). После перезапуска, когда я отправлю сообщение моделью, сверь статус 200 в ~/Enterprise-Gateway/gateway.log.
 ```
 
 ### Почему модели есть в пикере окна чата, но часть из них нет в настройках Оркестратора
 
 Это штатное поведение самой Antigravity (проверено на версии 2.43.1):
-- В **списке моделей под полем ввода (пикере окна чата)** показываются **все модели** из `models.json` — и вы можете выбрать и пользоваться любой из них.
+- В **списке моделей под полем ввода (пикере окна чата)** показываются модели из `models.json` (после синхронизации `apply-context-config.py` и перезапуска Antigravity), и каждая работает со своим настоящим окном контекста (`maxTokens` из `contextWindow`), а не с урезанными 200K.
 - В **Settings → Models & Usage → Orchestrator Settings** (меню `Orchestrator Model` и `Executor Model`) сама программа Antigravity дополнительно фильтрует список и показывает только модели, у которых id начинается с `google/`, `anthropic/` или `openai/` (и которые не являются image-моделями). Это внутреннее правило Antigravity, а не ошибка шлюза или списка моделей.
 
 ---
