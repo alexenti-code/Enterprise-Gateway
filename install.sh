@@ -45,8 +45,18 @@ EOF
 fi
 
 mkdir -p "$DEST_DIR" "$HOME/Library/LaunchAgents"
-cp "$SRC_DIR/gateway.py" "$SRC_DIR/models.json" "$SRC_DIR/set-env.sh" "$SRC_DIR/uninstall.sh" "$DEST_DIR/"
-chmod 755 "$DEST_DIR/gateway.py" "$DEST_DIR/set-env.sh" "$DEST_DIR/uninstall.sh"
+cp "$SRC_DIR/gateway.py" "$SRC_DIR/set-env.sh" "$SRC_DIR/uninstall.sh" "$SRC_DIR/update.sh" "$DEST_DIR/"
+# Список моделей пользователя при повторной установке (обновлении) не затирается:
+# свежий эталонный список кладётся рядом как models.example.json.
+cp "$SRC_DIR/models.json" "$DEST_DIR/models.example.json"
+if [ ! -f "$DEST_DIR/models.json" ]; then
+  cp "$SRC_DIR/models.json" "$DEST_DIR/models.json"
+  echo "Создан стартовый список моделей: ${DEST_DIR}/models.json"
+elif ! cmp -s "$DEST_DIR/models.json" "$DEST_DIR/models.example.json"; then
+  echo "Ваш список ${DEST_DIR}/models.json сохранён без изменений."
+  echo "Свежий эталонный список из репозитория лежит рядом: ${DEST_DIR}/models.example.json"
+fi
+chmod 755 "$DEST_DIR/gateway.py" "$DEST_DIR/set-env.sh" "$DEST_DIR/uninstall.sh" "$DEST_DIR/update.sh"
 
 # 3. Служба шлюза (LaunchAgent)
 cat > "$PLIST_DAEMON" <<EOF
