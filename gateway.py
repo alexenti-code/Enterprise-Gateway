@@ -8,7 +8,9 @@
   - пересылает POST /v1/chat/completions в RouterAI (или другой OpenAI-совместимый API)
     с ключом провайдера из Связки ключей и отдаёт ответ потоком.
 
-Имена моделей при пересылке не подменяются: id, выбранный в Antigravity, уходит в RouterAI как есть.
+Имена исходных моделей RouterAI сохраняются. Варианты усилия из models.list
+(-low, -high) переводятся картой effort-models.json обратно в обычный id;
+reasoning_effort берётся из выбранного варианта. Остальные поля запроса не меняются.
 Секреты берутся только из Связки ключей (`security find-generic-password`) и в файлы не пишутся.
 """
 import http.client
@@ -23,6 +25,9 @@ PORT = int(os.environ.get("EGW_PORT", "8444"))
 UPSTREAM_BASE = os.environ.get("EGW_UPSTREAM_BASE", "https://routerai.ru/api/v1").rstrip("/")
 MODELS_FILE = os.environ.get(
     "EGW_MODELS_FILE", os.path.join(os.path.dirname(os.path.abspath(__file__)), "models.json")
+)
+EFFORT_MODELS_FILE = os.environ.get(
+    "EGW_EFFORT_MODELS_FILE", os.path.join(os.path.dirname(os.path.abspath(__file__)), "effort-models.json")
 )
 LOG_FILE = os.environ.get(
     "EGW_LOG_FILE", os.path.join(os.path.dirname(os.path.abspath(__file__)), "gateway.log")
@@ -79,6 +84,46 @@ def models_payload():
             entry["max_input_tokens"] = ctx
         out.append(entry)
     return {"object": "list", "data": out}
+
+
+def load_effort_models(path=EFFORT_MODELS_FILE):
+    """Карта вариантных id models.list -> обычный id модели и уровень усилия."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    result = {}
+    for variant_id, item in data.items():
+        if not isinstance(item, dict):
+            continue
+        model = item.get("model")
+        level = item.get("reasoning_effort")
+        if isinstance(model, str) and model and level in ("low", "medium", "high"):
+            result[variant_id] = (model, level)
+    return result
+
+
+def rewrite_upstream_body(body, raw, effort_models=None):
+    """Вариантный id Antigravity переводит шлюз в обычный id RouterAI.
+
+    В запросе сохраняются messages, инструменты и остальные поля. reasoning_effort
+    записывается из выбранного варианта только при наличии записи в карте; обычная
+    модель без суффикса проходит без изменений.
+    """
+    if not isinstance(body, dict):
+        return raw
+    mapping = effort_models if effort_models is not None else load_effort_models()
+    item = mapping.get(body.get("model"))
+    if not item:
+        return raw
+    model, level = item
+    body = dict(body)
+    body["model"] = model
+    body["reasoning_effort"] = level
+    return json.dumps(body, ensure_ascii=False).encode("utf-8")
 
 
 def upstream_connection():
@@ -150,10 +195,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
         raw = self.rfile.read(length) if length else b""
         model = None
         try:
-            model = json.loads(raw.decode("utf-8") or "{}").get("model")
+            body = json.loads(raw.decode("utf-8") or "{}")
         except Exception:
-            pass
-        self._proxy(raw, model)
+            body = {}
+        model = body.get("model") if isinstance(body, dict) else None
+        self._proxy(rewrite_upstream_body(body, raw), model)
 
     def _proxy(self, raw, model):
         started = time.time()

@@ -45,7 +45,7 @@ EOF
 fi
 
 mkdir -p "$DEST_DIR" "$HOME/Library/LaunchAgents"
-cp "$SRC_DIR/gateway.py" "$SRC_DIR/set-env.sh" "$SRC_DIR/uninstall.sh" "$SRC_DIR/update.sh" "$SRC_DIR/apply-context-config.py" "$DEST_DIR/"
+cp "$SRC_DIR/gateway.py" "$SRC_DIR/set-env.sh" "$SRC_DIR/uninstall.sh" "$SRC_DIR/update.sh" "$SRC_DIR/apply-context-config.py" "$SRC_DIR/effort_models.py" "$SRC_DIR/sync_model_lists.py" "$DEST_DIR/"
 # Список моделей пользователя при повторной установке (обновлении) не затирается.
 if [ ! -f "$DEST_DIR/models.json" ]; then
   cp "$SRC_DIR/models.json" "$DEST_DIR/models.json"
@@ -53,10 +53,13 @@ if [ ! -f "$DEST_DIR/models.json" ]; then
 else
   echo "Существующий список моделей пользователя сохранён: ${DEST_DIR}/models.json"
 fi
-chmod 755 "$DEST_DIR/gateway.py" "$DEST_DIR/set-env.sh" "$DEST_DIR/uninstall.sh" "$DEST_DIR/update.sh" "$DEST_DIR/apply-context-config.py"
+chmod 755 "$DEST_DIR/gateway.py" "$DEST_DIR/set-env.sh" "$DEST_DIR/uninstall.sh" "$DEST_DIR/update.sh" "$DEST_DIR/apply-context-config.py" "$DEST_DIR/effort_models.py" "$DEST_DIR/sync_model_lists.py"
 
-# Синхронизация окна контекста и каталога в конфиг Antigravity (models.list -> настоящие 1M вместо 200K).
-"$PYTHON_BIN" "$DEST_DIR/apply-context-config.py"
+# Синхронизация окна контекста, вариантов усилия и каталога в конфиг Antigravity.
+# Каталог RouterAI нужен для проверки supported_parameters; без него вариант Low/High
+# создаётся только для моделей с явным supportsThinking: true.
+EGW_ROUTERAI_CATALOG="${EGW_ROUTERAI_CATALOG:-/tmp/routerai_models.json}" \
+  "$PYTHON_BIN" "$DEST_DIR/apply-context-config.py"
 
 # 3. Служба шлюза (LaunchAgent)
 cat > "$PLIST_DAEMON" <<EOF

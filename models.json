@@ -3,7 +3,9 @@
     {
       "id": "deepseek/deepseek-v4.1-flash-1214",
       "name": "DeepSeek v4.1-flash-1214",
-      "contextWindow": 1048576
+      "contextWindow": 1048576,
+      "supportsThinking": true,
+      "thinkingBudget": 8192
     }
   ]
 }

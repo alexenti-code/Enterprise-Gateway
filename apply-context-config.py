@@ -7,14 +7,21 @@
 
 Шлюзовый путь записи окна в самой Antigravity — секция models.list в файле
 ~/.gemini/config/config.json (формат models.list в приоритете Tier 1 выше автообнаружения):
-  "models": {"list": [{"modelId": "...", "displayName": "...", "maxTokens": 1048576, "maxOutputTokens": 32768}]}
+  "models": {"list": [{"modelId": "...-low", "displayName": "Имя (Low)", "maxTokens": 1048576, "maxOutputTokens": 32768, "supportsThinking": true, "thinkingBudget": 1024}, {"modelId": "...-high", "displayName": "Имя (High)", "maxTokens": 1048576, "maxOutputTokens": 32768, "supportsThinking": true, "thinkingBudget": 65536}]}
 Каждая строка с modelId даёт точное окно maxTokens. Так как models.list заменяет список
-каталога, в него синхронизируются ВСЕ модели из models.json — ни одна не теряется из пикера.
+каталога, в него синхронизируются модели из models.json с лимитом Antigravity 32 записи.
+
+Усилие рассуждения: для моделей с reasoning_effort создаются только отдельные записи
+Low (budget 1024) и High (budget 65536), без Medium и базовой записи. Antigravity добавляет
+в запрос к шлюзу поле reasoning_effort соответствующего уровня. Модель без поддержки
+reasoning_effort остаётся одной обычной записью.
 
 Переменные окружения для переопределения путей (удобно для проверок):
   EGW_MODELS_FILE  — путь к models.json (по умолчанию рядом со скриптом)
   EGW_CONFIG_JSON  — путь к config.json Antigravity (по умолчанию ~/.gemini/config/config.json)
   EGW_MAX_OUTPUT_TOKENS — лимит выходных токенов по умолчанию (32768)
+  EGW_ROUTERAI_CATALOG — каталог RouterAI с supported_parameters
+  EGW_EFFORT_MODELS_FILE — карта вариантов для шлюза
 
 Резервная копия прежнего config.json кладётся в Корзину пользователя (shutil.copy2).
 Секреты и Связка ключей скриптом не используются.
@@ -24,34 +31,24 @@ import os
 import shutil
 import time
 
+from effort_models import effort_variants, load_catalog, load_models, write_json
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 MODELS_FILE = os.environ.get("EGW_MODELS_FILE", os.path.join(HERE, "models.json"))
 CONFIG_JSON = os.path.expanduser(os.environ.get("EGW_CONFIG_JSON", "~/.gemini/config/config.json"))
 DEFAULT_MAX_OUT = int(os.environ.get("EGW_MAX_OUTPUT_TOKENS", "32768"))
+CATALOG_FILE = os.environ.get("EGW_ROUTERAI_CATALOG", "")
+EFFORT_MODELS_FILE = os.environ.get(
+    "EGW_EFFORT_MODELS_FILE", os.path.join(HERE, "effort-models.json")
+)
 
 
 def load_entries():
-    with open(MODELS_FILE, encoding="utf-8") as f:
-        data = json.load(f)
-    items = data.get("models") if isinstance(data, dict) else data
-    out = []
-    seen = set()
-    for item in items or []:
-        if not isinstance(item, dict):
-            continue
-        mid = item.get("id")
-        if not mid or mid in seen:
-            continue
-        seen.add(mid)
-        ctx = int(item.get("contextWindow") or item.get("context_length") or 1048576)
-        mout = int(item.get("maxOutputTokens") or DEFAULT_MAX_OUT)
-        out.append({
-            "modelId": mid,
-            "displayName": item.get("name") or mid,
-            "maxTokens": ctx,
-            "maxOutputTokens": mout,
-        })
-    return out
+    models = load_models(MODELS_FILE)
+    entries, mapping = effort_variants(models, load_catalog(CATALOG_FILE))
+    if mapping:
+        write_json(EFFORT_MODELS_FILE, mapping)
+    return entries
 
 
 def main():
