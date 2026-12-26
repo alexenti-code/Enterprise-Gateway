@@ -46,15 +46,12 @@ fi
 
 mkdir -p "$DEST_DIR" "$HOME/Library/LaunchAgents"
 cp "$SRC_DIR/gateway.py" "$SRC_DIR/set-env.sh" "$SRC_DIR/uninstall.sh" "$SRC_DIR/update.sh" "$DEST_DIR/"
-# Список моделей пользователя при повторной установке (обновлении) не затирается:
-# свежий эталонный список кладётся рядом как models.example.json.
-cp "$SRC_DIR/models.json" "$DEST_DIR/models.example.json"
+# Список моделей пользователя при повторной установке (обновлении) не затирается.
 if [ ! -f "$DEST_DIR/models.json" ]; then
   cp "$SRC_DIR/models.json" "$DEST_DIR/models.json"
-  echo "Создан стартовый список моделей: ${DEST_DIR}/models.json"
-elif ! cmp -s "$DEST_DIR/models.json" "$DEST_DIR/models.example.json"; then
-  echo "Ваш список ${DEST_DIR}/models.json сохранён без изменений."
-  echo "Свежий эталонный список из репозитория лежит рядом: ${DEST_DIR}/models.example.json"
+  echo "Создан стартовый список моделей (1 модель): ${DEST_DIR}/models.json"
+else
+  echo "Существующий список моделей пользователя сохранён: ${DEST_DIR}/models.json"
 fi
 chmod 755 "$DEST_DIR/gateway.py" "$DEST_DIR/set-env.sh" "$DEST_DIR/uninstall.sh" "$DEST_DIR/update.sh"
 
@@ -106,12 +103,11 @@ curl -s --max-time 3 http://127.0.0.1:8444/health && echo "" || {
 
 cat <<EOF
 
-Готово. Шлюз работает, переменные окружения записаны в пользовательскую сессию.
-Чтобы Antigravity перешла в режим «Your plan: Enterprise Gateway», полностью закройте
-и заново откройте Antigravity (через иконку в Dock — Quit, затем открыть Antigravity).
+Шлюз установлен и работает на 127.0.0.1:8444. Переменные окружения переданы сессии пользователя.
+Следующий шаг: полностью перезапустить Antigravity (Quit и открыть заново), после чего
+в Antigravity отправить одно тестовое сообщение и проверить строку 200 в ~/Enterprise-Gateway/gateway.log.
 
-Важно: если открывать Antigravity через терминал, закрывайте окно терминала или
-перенаправляйте его вывод в файл — иначе после закрытия терминала в Antigravity
-может возникнуть ошибка «Uncaught Exception: Error: write EPIPE» (известное
-поведение при записи в закрытый stdout).
+Запускайте Antigravity через иконку или командой "open -a Antigravity". Не запускайте её
+привязанной к окну терминала без перенаправления вывода: после закрытия терминала
+приложение может выбросить ошибку "Uncaught Exception: Error: write EPIPE".
 EOF
